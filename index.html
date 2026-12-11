@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>させどん温泉キャッチ</title>
+<style>
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; font-family:sans-serif; background:#20242e; color:#eee;
+         display:flex; flex-direction:column; align-items:center; min-height:100vh; }
+  h1 { font-size:20px; margin:10px 0 2px; }
+  #hud { font-size:15px; margin:4px 0; }
+  #hud b { color:#ffd76a; }
+  canvas { background:linear-gradient(#2b3a55,#3d2f2f); border:2px solid #555;
+           border-radius:8px; touch-action:none; }
+  #msg { height:24px; font-weight:bold; color:#ffd76a; }
+  #start { padding:10px 26px; font-size:16px; border:none; border-radius:10px;
+           background:#e2603f; color:#fff; margin:8px 0 16px; }
+  #how { font-size:13px; color:#bbb; margin-bottom:14px; text-align:center; }
+</style>
+</head>
+<body>
+<h1>♨️ させどん温泉キャッチ</h1>
+<div id="hud">スコア <b id="score">0</b>　のこり <b id="time">60</b>秒</div>
+<div id="msg"></div>
+<canvas id="cv" width="340" height="480"></canvas>
+<button id="start">スタート</button>
+<div id="how">湯桶をドラッグ／←→キーで動かそう<br>
+🥚温泉たまご +30　♨️湯の花 +10　🧊氷 -20</div>
+<script>
+const cv=document.getElementById('cv'), ctx=cv.getContext('2d');
+const W=cv.width, H=cv.height;
+let bucket={x:W/2,w:76,h:34}, items=[], score=0, timeLeft=60,
+    playing=false, lastSpawn=0, lastTick=0, raf=null, keys={};
+
+function spawn(now){
+  const r=Math.random();
+  const kind=r<0.18?'ice':(r<0.45?'egg':'flower');
+  items.push({kind,x:24+Math.random()*(W-48),y:-24,
+              vy:2.2+Math.random()*2.2+(60-timeLeft)*0.03,
+              emoji:kind==='ice'?'🧊':kind==='egg'?'🥚':'♨️'});
+}
+function draw(){
+  ctx.clearRect(0,0,W,H);
+  ctx.font='30px serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+  for(const it of items)ctx.fillText(it.emoji,it.x,it.y);
+  const bx=bucket.x-bucket.w/2, by=H-52;
+  ctx.fillStyle='#b07a45';
+  ctx.beginPath();
+  ctx.moveTo(bx,by); ctx.lineTo(bx+bucket.w,by);
+  ctx.lineTo(bx+bucket.w-10,by+bucket.h); ctx.lineTo(bx+10,by+bucket.h);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle='#8a5a2e'; ctx.fillRect(bx,by,bucket.w,7);
+  ctx.font='22px serif'; ctx.fillText('♨️',bucket.x,by-14);
+  document.getElementById('score').textContent=score;
+  document.getElementById('time').textContent=Math.max(0,Math.ceil(timeLeft));
+}
+function loop(ts){
+  if(!playing)return;
+  const dt=Math.min(50,ts-lastTick); lastTick=ts;
+  timeLeft-=dt/1000;
+  if(timeLeft<=0){gameOver();return;}
+  if(ts-lastSpawn>620){spawn(ts);lastSpawn=ts;}
+  if(keys.left)bucket.x-=6;
+  if(keys.right)bucket.x+=6;
+  bucket.x=Math.max(bucket.w/2,Math.min(W-bucket.w/2,bucket.x));
+  const by=H-52;
+  items=items.filter(it=>{
+    it.y+=it.vy*dt/16.7;
+    if(it.y>by-8&&it.y<by+bucket.h&&Math.abs(it.x-bucket.x)<bucket.w/2+6){
+      score+=it.kind==='ice'?-20:it.kind==='egg'?30:10;
+      if(score<0)score=0;
+      return false;
+    }
+    return it.y<H+30;
+  });
+  draw();
+  raf=requestAnimationFrame(loop);
+}
+function gameOver(){
+  playing=false; timeLeft=0; draw();
+  document.getElementById('msg').textContent='おわり！ スコア '+score+' ♨️';
+  document.getElementById('start').textContent='もういっかい';
+  try{
+    if(window.TelegramGameProxy&&TelegramGameProxy.setScore)TelegramGameProxy.setScore(score);
+  }catch(e){}
+}
+function start(){
+  items=[];score=0;timeLeft=60;playing=true;
+  document.getElementById('msg').textContent='';
+  lastSpawn=0;lastTick=performance.now();
+  if(raf)cancelAnimationFrame(raf);
+  raf=requestAnimationFrame(loop);
+}
+document.getElementById('start').addEventListener('click',start);
+function setX(clientX){
+  const r=cv.getBoundingClientRect();
+  bucket.x=(clientX-r.left)*W/r.width;
+}
+cv.addEventListener('touchmove',e=>{e.preventDefault();setX(e.touches[0].clientX);},{passive:false});
+cv.addEventListener('touchstart',e=>{e.preventDefault();setX(e.touches[0].clientX);},{passive:false});
+cv.addEventListener('mousemove',e=>{if(e.buttons)setX(e.clientX);});
+document.addEventListener('keydown',e=>{
+  if(e.key==='ArrowLeft')keys.left=true;
+  if(e.key==='ArrowRight')keys.right=true;
+});
+document.addEventListener('keyup',e=>{
+  if(e.key==='ArrowLeft')keys.left=false;
+  if(e.key==='ArrowRight')keys.right=false;
+});
+draw();
+</script>
+</body>
+</html>
